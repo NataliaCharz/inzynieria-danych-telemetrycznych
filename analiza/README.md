@@ -5,21 +5,18 @@ Wszystko w Pythonie (pandas, pyarrow, scikit-learn, matplotlib).
 
 ## Start
 
-1. Wygeneruj `LogGenerator_PG/logs.csv` generatorem (albo weź gotowy plik – nie ma go w gicie, ma 1 GB).
-2. Raz uruchom przygotowanie danych (z katalogu projektu):
-
-   ```
-   python analiza/00_przygotowanie_danych.py
-   ```
-
-   Powstaną (też poza gitem):
+1. **Dane są już w repo** – nic nie generujesz. Po `git clone` / `git pull` masz:
 
    | plik | zawartość |
    |---|---|
-   | `analiza/dane/logs.parquet` | pełne dane: 1 680 946 wierszy, ~53 MB |
+   | `analiza/dane/logs.parquet` | pełne dane: 1 680 948 wierszy, ~53 MB |
    | `analiza/dane/logs_sample.parquet` | próbka ~2% **całych historii** (po `CorrelationId`), ~33 tys. wierszy |
 
-3. W swoim zadaniu wczytuj dane przez wspólną funkcję:
+   Dane wygenerowano **raz** (10.12.2026) z `LogGenerator_PG/generator.json` (`Seed = 1001`,
+   `AnomalyRate = 0.002`) i wszyscy pracujemy na tej samej wersji. Wszystkie liczby w tym README jej dotyczą.
+   **Nie generujcie danych ponownie** – patrz *Dlaczego nie generujemy danych u siebie* niżej.
+
+2. W swoim zadaniu wczytuj dane przez wspólną funkcję:
 
    ```python
    import sys
@@ -33,13 +30,38 @@ Wszystko w Pythonie (pandas, pyarrow, scikit-learn, matplotlib).
    W PyCharmie zamiast `sys.path.append` można kliknąć folder `analiza` →
    *Mark Directory as → Sources Root*.
 
+### Dlaczego nie generujemy danych u siebie
+
+Ten sam `generator.json` **nie** daje identycznych logów. Sprawdzone: dwa uruchomienia z tym samym `Seed`
+dają identyczne metryki, kody, systemy, scenariusze i `AttributesJson`, ale:
+
+- **`Timestamp` jest inny** – start to „teraz minus 30 dni” (`Program.cs`, linia 281), więc daty zależą
+  od dnia uruchomienia; to przesuwa granice okien czasowych w zadaniach 5.3–5.5,
+- **`TransactionId` / `CorrelationId` są inne** – losowane przez `Guid.NewGuid()` poza `Seed`
+  (linie 681–682, 919–920); to zmienia np. skład próbki,
+- **na Macu / Linuksie powstanie więcej wierszy** – generator liczy bajty do 1 GB, a koniec linii ma tam
+  1 bajt zamiast 2 (linia 308).
+
+Dlatego dane wygenerowano raz i trzymamy je w repo.
+
+Gdyby trzeba było je odtworzyć (z katalogu projektu; .NET 8 lub nowszy):
+
+```
+cd LogGenerator_PG
+dotnet run -c Release
+cd ..
+python analiza/00_przygotowanie_danych.py
+```
+
+`logs.csv` (1 GB) nie trafia do gita – wystarczą pliki Parquet.
+
 ## Struktura
 
 ```
 analiza/
-├── 00_przygotowanie_danych.py   CSV → Parquet (wspólne, zrobione)
+├── 00_przygotowanie_danych.py   CSV → Parquet (uruchomione raz, wynik w dane/)
 ├── wspolne.py                   wczytaj_dane() i inne wspólne funkcje
-├── dane/                        Parquet (poza gitem)
+├── dane/                        Parquet – w repo, wygenerowane raz
 ├── 01_eksploracja/              5.1
 ├── 02_binning_entropia/         5.2
 ├── 03_spike/                    5.3
@@ -84,7 +106,7 @@ w `00_przygotowanie_danych.py` / `wspolne.py` i dopisujemy tutaj, a nie u siebie
 | **Czytanie CSV paczkami po ~64 MB** | generator może zrobić plik do 100 GB – skrypt nie wczytuje całości do pamięci |
 | **Jawny schemat kolumn** (CSV i JSON) | każda paczka ma identyczne typy; bez tego typ mógłby zależeć od tego, co akurat trafiło do paczki |
 | **Wyłączone cudzysłowy w CSV** (`quote_char=False`) | JSON w ostatniej kolumnie zawiera `"`; separatorem jest `;`, którego w danych nie ma |
-| **Dane poza gitem** (`analiza/dane/`) | za duże i odtwarzalne – każdy generuje je skryptem |
+| **Dane generowane raz, Parquet w repo** (`analiza/dane/`), `logs.csv` poza gitem | generator nie jest w pełni powtarzalny (daty, ID – patrz *Start*); jedna wspólna wersja = porównywalne wyniki; Parquet ma ~55 MB, CSV 1 GB |
 
 ### Kolumny i typy
 
@@ -103,7 +125,7 @@ w `00_przygotowanie_danych.py` / `wspolne.py` i dopisujemy tutaj, a nie u siebie
 | decyzja | dlaczego |
 |---|---|
 | **Tekst o małej liczbie wartości → `category`**: `Priority`, `User`, `SourceSystem`, `EventKind`, `Scenario`, `SystemRole`, `ClusterNode`, `Region` | słownik wartości zapisany raz, w wierszu tylko numer – np. `SourceSystem` zajmuje 1,6 MB zamiast 34,7 MB; szybsze `groupby` i filtrowanie |
-| **Bez słownika dla identyfikatorów i opisów**: `TransactionId`, `CorrelationId`, `Description`, `BusinessKey` | prawie każda wartość jest inna (np. 245 983 różnych `CorrelationId`) – słownik byłby tak duży jak dane |
+| **Bez słownika dla identyfikatorów i opisów**: `TransactionId`, `CorrelationId`, `Description`, `BusinessKey` | prawie każda wartość jest inna (np. 245 981 różnych `CorrelationId`) – słownik byłby tak duży jak dane |
 | **`Priority` uporządkowane według ważności**: `info < warn < err < crit` | to skala, nie lista – działa `df[df.Priority >= "err"]`; kolejność to definicja skali, a nie liczebność (do sortowania po liczbie logów jest `value_counts()`) |
 | **Pozostałe kategorie posortowane alfabetycznie**, sortowanie „naturalne” | czytelne tabele i wykresy; `node-10` trafi po `node-9`, nie po `node-1` |
 | **Sortowanie w `wczytaj_dane()`, a nie w pliku Parquet** | w pliku słownik ma kolejność pierwszego wystąpienia; generator przy `SystemCount > 7` dopisuje nowe systemy, więc lista wpisana na sztywno mogłaby nie pasować – funkcja sortuje to, co faktycznie jest w danych (na sztywno tylko 4 poziomy `Priority`) |
@@ -116,7 +138,7 @@ Przy `groupby` po kolumnie `category` dodawaj `observed=True`, inaczej pojawią 
 |---|---|
 | **~2% danych** (`--sample-pct`, domyślnie 2) | ~33 tys. wierszy – kod działa w sekundy, a wciąż widać rzadkie zdarzenia |
 | **Losowanie po `CorrelationId`, a nie po wierszach** | do próbki trafiają **całe historie** – nadaje się do RCA (5.7) i predykcji sekwencji (5.8); losowanie wierszy porwałoby historie |
-| **Deterministyczna** (pierwsze 4 znaki `CorrelationId` jako liczba) | każdy, kto uruchomi skrypt, dostaje identyczną próbkę – wyniki są porównywalne |
+| **Deterministyczna** (pierwsze 4 znaki `CorrelationId` jako liczba) | z tych samych danych zawsze ta sama próbka; ponieważ `CorrelationId` są losowe przy generowaniu, identyczną próbkę zapewnia dopiero to, że dane są wspólne (w repo) |
 
 ## Uwagi – przeczytaj przed zadaniem
 
@@ -136,14 +158,14 @@ Te kolumny ustawia generator jako „prawdę”. Służą **tylko do sprawdzania
 
 | EventCode | znaczenie | Priority | EventKind | liczba |
 |---|---|---|---|---|
-| 100 | metryka techniczna OK (heartbeat) | info | TechnicalMetric | 40 226 |
-| 200 | akcja biznesowa OK | info | BusinessAction | 1 609 856 |
-| 429 | spike load (biznes) | warn | Trace | 20 991 |
-| 430 | high QPS spike (metryka) | warn | TechnicalMetric | 569 |
-| 500 | failure (biznes) | **crit** | Error | 8 373 |
-| 501 | failure / heartbeat failure (metryka) | **err** | Error | 141 |
-| 998 | anomalia (metryka) | err | Error | 21 |
-| 999 | anomalia (biznes) | err | Error | 769 |
+| 100 | metryka techniczna OK (heartbeat) | info | TechnicalMetric | 40 107 |
+| 200 | akcja biznesowa OK | info | BusinessAction | 1 602 613 |
+| 429 | spike load (biznes) | warn | Trace | 31 218 |
+| 430 | high QPS spike (metryka) | warn | TechnicalMetric | 836 |
+| 500 | failure (biznes) | **crit** | Error | 2 745 |
+| 501 | failure / heartbeat failure (metryka) | **err** | Error | 53 |
+| 998 | anomalia (metryka) | err | Error | 87 |
+| 999 | anomalia (biznes) | err | Error | 3 289 |
 
 Przewidując failure / anomalię z tych kolumn, model „zgaduje” odpowiedź z odpowiedzi.
 Do predykcji używajcie metryk (`LatencyMs`, `CpuUsage`, `Retries`, …), systemu, czasu itp.
@@ -164,15 +186,15 @@ Do predykcji używajcie metryk (`LatencyMs`, `CpuUsage`, `Retries`, …), system
 - **`ScenarioStepIndex` / `ScenarioLocalStep` są puste** (NaN, dlatego typ `float`) we wszystkich eventach
   technicznych – nie mają scenariusza ani kroków.
 - **`stats.json` nie zgadza się co do sztuki z kodami.** Anomalia jest losowana na końcu i nadpisuje
-  failure / spike, ale licznik failure / spike już został zwiększony. Np. `FailureEvents = 8517`,
-  a wierszy z kodem 500 + 501 jest 8514. Do sprawdzania używajcie kolumn z danych, nie liczników ze `stats.json`.
+  failure / spike, ale licznik failure / spike już został zwiększony. Np. `FailureEvents = 2804`,
+  a wierszy z kodem 500 + 501 jest 2798 (`SpikeEvents`: 32 117 vs 32 054 wierszy z 429 + 430). Do sprawdzania używajcie kolumn z danych, nie liczników ze `stats.json`.
   Liczniki `AnomalyEvents`, `SpikeBy*Events`, `TrendEvents` zgadzają się dokładnie.
 
 ### Rozkład danych
 
-- Mocno niezbalansowane: `info` to 98% wierszy, anomalii jest 790 (0,05%).
+- Mocno niezbalansowane: `info` to 98% wierszy, anomalii jest 3 376 (0,2%).
   Przy klasyfikacji (5.8) sama accuracy nic nie mówi – patrzcie na precision / recall / F1.
-- Dane obejmują 2026-11-03 – 2026-11-14 (~11 dni), średnio event co 0,5 s.
+- Dane obejmują 2026-11-10 – 2026-11-21 (~11 dni), średnio event co 0,5 s.
 - Systemy: `ApiGateway`, `AuthService`, `InventoryService`, `NotificationService`, `OrderService`,
   `PaymentService` (`SystemCount = 6` w `generator.json`).
 

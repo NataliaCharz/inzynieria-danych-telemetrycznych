@@ -26,6 +26,6 @@ def wczytaj_dane(probka: bool = True, kolumny: list[str] | None = None) -> pd.Da
     plik = KATALOG_DANYCH / ("logs_sample.parquet" if probka else "logs.parquet")
     if not plik.exists():
         raise FileNotFoundError(
-            f"Brak pliku {plik}. Uruchom najpierw: python analiza/00_przygotowanie_danych.py"
+            f"Brak pliku {plik}. Dane są w repo – zrób git pull (albo odtwórz je wg README)."
         )
     return posortuj_kategorie(pd.read_parquet(plik, columns=kolumny))
