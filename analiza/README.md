@@ -23,11 +23,12 @@ Wszystko w Pythonie (pandas, pyarrow, scikit-learn, matplotlib).
 
    ```python
    import sys
-   sys.path.append("..")             # skrypt/notebook leży w podfolderze, np. 03_spike/
+
+   sys.path.append("..")  # skrypt/notebook leży w podfolderze, np. 03_spike/
    from wspolne import wczytaj_dane
 
-   df = wczytaj_dane()               # próbka – do pisania i testowania kodu
-   df = wczytaj_dane(probka=False)   # pełne dane – do wyników końcowych
+   df = wczytaj_dane()  # próbka – do pisania i testowania kodu
+   df = wczytaj_dane(probka=False)  # pełne dane – do wyników końcowych
    ```
 
    W PyCharmie zamiast `sys.path.append` można kliknąć folder `analiza` →
