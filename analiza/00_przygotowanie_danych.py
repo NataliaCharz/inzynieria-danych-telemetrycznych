@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import os
 import time
 from pathlib import Path
 
@@ -13,8 +12,8 @@ import pyarrow.json as pj
 import pyarrow.parquet as pq
 
 PROJEKT = Path(__file__).resolve().parent.parent
-DOMYSLNY_CSV = os.path.join(PROJEKT, "LogGenerator_PG", "logs.csv")
-KATALOG_DANYCH = os.path.join(PROJEKT, "analiza", "dane")
+DOMYSLNY_CSV = PROJEKT / "LogGenerator_PG" / "logs.csv"
+KATALOG_DANYCH = PROJEKT / "analiza" / "dane"
 
 SCHEMAT_CSV = {
     "Timestamp": pa.string(),
@@ -57,8 +56,17 @@ SCHEMAT_JSON = pa.schema(
     ]
 )
 
-KATEGORIE = ["Priority", "User", "SourceSystem", "EventKind", "Scenario",
-             "SystemRole", "ClusterNode", "Region"]
+KATEGORIE = [
+    "Priority",
+    "User",
+    "SourceSystem",
+    "EventKind",
+    "Scenario",
+    "SystemRole",
+    "ClusterNode",
+    "Region",
+]
+
 
 def przetworz_paczke(batch: pa.RecordBatch) -> pa.Table:
     tabela = pa.Table.from_batches([batch])
@@ -66,8 +74,9 @@ def przetworz_paczke(batch: pa.RecordBatch) -> pa.Table:
     json_bajty = "\n".join(tabela["AttributesJson"].to_pylist()).encode("utf-8")
     atrybuty = pj.read_json(
         io.BytesIO(json_bajty),
-        parse_options=pj.ParseOptions(explicit_schema=SCHEMAT_JSON,
-                                      unexpected_field_behavior="ignore"),
+        parse_options=pj.ParseOptions(
+            explicit_schema=SCHEMAT_JSON, unexpected_field_behavior="ignore"
+        ),
     )
     tabela = tabela.drop_columns(["AttributesJson"])
     for nazwa in atrybuty.column_names:
@@ -79,20 +88,23 @@ def przetworz_paczke(batch: pa.RecordBatch) -> pa.Table:
 
     # IsAnomaly - bool, tekst - słownik
     i = tabela.column_names.index("IsAnomaly")
-    tabela = tabela.set_column(i, "IsAnomaly", pc.equal(tabela["IsAnomaly"], 1))
+    tabela = tabela.set_column(i, "IsAnomaly", pc.equal(tabela["IsAnomaly"], 1))  # type: ignore[attr-defined]
     for nazwa in KATEGORIE:
         i = tabela.column_names.index(nazwa)
-        tabela = tabela.set_column(i, nazwa, pc.dictionary_encode(tabela[nazwa]))
+        tabela = tabela.set_column(i, nazwa, pc.dictionary_encode(tabela[nazwa]))  # type: ignore[attr-defined]
     return tabela
 
+
 def maska_probki(tabela: pa.Table, procent: float) -> pa.Array:
-    kubelek = pc.cast(pc.utf8_slice_codeunits(tabela["CorrelationId"], 0, 4), pa.string())
+    kubelek = pc.cast(pc.utf8_slice_codeunits(tabela["CorrelationId"], 0, 4), pa.string())  # type: ignore[attr-defined]
     wartosci = [int(k, 16) for k in kubelek.to_pylist()]
     return pa.array([w < procent / 100 * 65536 for w in wartosci])
 
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--csv", type=Path, default=DOMYSLNY_CSV)
     parser.add_argument("--out", type=Path, default=KATALOG_DANYCH)
     parser.add_argument("--sample-pct", type=float, default=2.0)
@@ -110,14 +122,15 @@ def main() -> None:
     )
 
     start = time.time()
-    zapis_pelny = zapis_probki = None
+    zapis_pelny: pq.ParquetWriter | None = None
+    zapis_probki: pq.ParquetWriter | None = None
     wiersze = wiersze_probki = 0
     try:
         for batch in czytnik:
             tabela = przetworz_paczke(batch)
             # słowniki mogą się różnić między paczkami – ujednolicamy schemat zapisu
             tabela = tabela.unify_dictionaries()
-            if zapis_pelny is None:
+            if zapis_pelny is None or zapis_probki is None:
                 zapis_pelny = pq.ParquetWriter(plik_pelny, tabela.schema, compression="zstd")
                 zapis_probki = pq.ParquetWriter(plik_probki, tabela.schema, compression="zstd")
             zapis_pelny.write_table(tabela)
@@ -125,14 +138,20 @@ def main() -> None:
             zapis_probki.write_table(probka)
             wiersze += tabela.num_rows
             wiersze_probki += probka.num_rows
-            print(f"\r  przetworzono {wiersze:,} wierszy ({time.time() - start:.0f} s)",
-                  end="", flush=True)
+            print(
+                f"\r  przetworzono {wiersze:,} wierszy ({time.time() - start:.0f} s)",
+                end="",
+                flush=True,
+            )
     finally:
         if zapis_pelny is not None:
             zapis_pelny.close()
+        if zapis_probki is not None:
             zapis_probki.close()
 
-    mb = lambda p: p.stat().st_size / 2**20
+    def mb(p: Path) -> float:
+        return p.stat().st_size / 2**20
+
     print(f"\nGotowe w {time.time() - start:.0f} s")
     print(f"  {plik_pelny}  – {wiersze:,} wierszy, {mb(plik_pelny):.0f} MB")
     print(f"  {plik_probki} – {wiersze_probki:,} wierszy, {mb(plik_probki):.0f} MB")
