@@ -1,7 +1,8 @@
 ###############################################################################
 # Set default behavior to automatically normalize line endings.
 ###############################################################################
-* text=auto
+# eol=lf: wszyscy (także Windows) mają LF – wymagane przez ruff (line-ending = "lf") i .editorconfig
+* text=auto eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.
