@@ -220,8 +220,10 @@ wcześniejszej części danych, a testujcie na późniejszej – nie losowo (sla
     albo potraktować osobno.
 - **Kod 100** – zwykła metryka techniczna, wszystko OK (instrukcja go nie wymienia).
 - **Priority dla failure:** instrukcja mówi „crit lub err” – w danych 500 to zawsze `crit`, a 501 zawsze `err`.
-- **`ScenarioStepIndex` / `ScenarioLocalStep` są puste** (NaN, dlatego typ `float`) we wszystkich eventach
-  technicznych – nie mają scenariusza ani kroków.
+- **Wiersze techniczne mają 6 pustych pól** (wszystkie 41 083, w biznesowych braków nie ma):
+  `ScenarioStepIndex`, `ScenarioLocalStep` (NaN, dlatego typ `float`), `SystemRole`, `ClusterNode`,
+  `Region`, `BusinessKey` – to pomiary systemu, a nie kroki operacji, więc nie mają scenariusza,
+  kroków ani opisu infrastruktury. Szczegóły: wynik zadania 5.1.
 - **`stats.json` nie zgadza się co do sztuki z kodami.** Anomalia jest losowana na końcu i nadpisuje
   failure / spike, ale licznik failure / spike już został zwiększony. Np. `FailureEvents = 2804`,
   a wierszy z kodem 500 + 501 jest 2798 (`SpikeEvents`: 32 117 vs 32 054 wierszy z 429 + 430). Do sprawdzania używajcie kolumn z danych, nie liczników ze `stats.json`.
@@ -247,6 +249,9 @@ z działania generatora (slajd 34). Zebrane do tej pory:
 - **Liczniki w `stats.json` nie zgadzają się z danymi** (anomalia nadpisuje failure / spike po
   zwiększeniu licznika) – patrz wyżej.
 - **Eventy techniczne nie tworzą historii** – każdy ma własny, losowy `CorrelationId`.
+- **`TransactionId` i `CorrelationId` niosą tę samą informację** – relacja 1:1 (po 245 981 unikalnych,
+  każda korelacja ma dokładnie jedną transakcję). Opis kolumn sugeruje, że korelacja łączy kilka
+  transakcji – w tych danych tak nie jest (zadanie 5.1, slajd 20).
 
 Dopisujcie tu kolejne obserwacje z zadań.
 
