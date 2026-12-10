@@ -361,10 +361,17 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# --- Projekt: materiały prowadzącego (nie do repo) ---
+Telemetria*.pptx
+Telemetria*.pdf
+
 # --- Projekt: dane i wyniki (duże / generowane) ---
 LogGenerator_PG/logs.csv
 analiza/dane/*
 !analiza/dane/.gitkeep
+# dane generujemy raz i wspólnie na nich pracujemy – Parquet trzymamy w repo
+!analiza/dane/logs.parquet
+!analiza/dane/logs_sample.parquet
 analiza/*/wyniki/
 __pycache__/
 .venv/
