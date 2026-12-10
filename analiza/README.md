@@ -20,11 +20,12 @@ Wszystko w Pythonie (pandas, pyarrow, scikit-learn, matplotlib).
 
    ```python
    import sys
-   sys.path.append("..")             # skrypt/notebook leży w podfolderze, np. 03_spike/
+
+   sys.path.append("..")  # skrypt/notebook leży w podfolderze, np. 03_spike/
    from wspolne import wczytaj_dane
 
-   df = wczytaj_dane()               # próbka – do pisania i testowania kodu
-   df = wczytaj_dane(probka=False)   # pełne dane – do wyników końcowych
+   df = wczytaj_dane()  # próbka – do pisania i testowania kodu
+   df = wczytaj_dane(probka=False)  # pełne dane – do wyników końcowych
    ```
 
    W PyCharmie zamiast `sys.path.append` można kliknąć folder `analiza` →
@@ -57,7 +58,7 @@ python analiza/00_przygotowanie_danych.py
 
 ## Struktura
 
-```
+```bash
 analiza/
 ├── 00_przygotowanie_danych.py   CSV → Parquet (uruchomione raz, wynik w dane/)
 ├── wspolne.py                   wczytaj_dane() i inne wspólne funkcje
@@ -78,7 +79,7 @@ Wykresy i pliki wynikowe zapisuj w `<folder_zadania>/wyniki/` – ten folder jes
 
 ### Podział i zależności
 
-```
+```bash
 [gotowe] przygotowanie danych + wspolne.py
      │
      ├── A: 5.1–5.2   statystyka opisowa
@@ -99,7 +100,7 @@ w `00_przygotowanie_danych.py` / `wspolne.py` i dopisujemy tutaj, a nie u siebie
 ### Format i sposób wczytywania
 
 | decyzja | dlaczego |
-|---|---|
+| --- | --- |
 | **Python zamiast R** (`logi.R` usunięty) | jeden język dla całego zespołu; pandas + scikit-learn pokrywają wszystkie zadania |
 | **Parquet zamiast CSV** | 53 MB zamiast 1 GB, wczytanie w ~1 s zamiast kilkudziesięciu; typy kolumn zapisane w pliku, więc każdy dostaje to samo |
 | **Kompresja `zstd`** | dobry stosunek rozmiaru do szybkości odczytu |
@@ -111,7 +112,7 @@ w `00_przygotowanie_danych.py` / `wspolne.py` i dopisujemy tutaj, a nie u siebie
 ### Kolumny i typy
 
 | decyzja | dlaczego |
-|---|---|
+| --- | --- |
 | **`AttributesJson` rozpakowany na 20 kolumn**, oryginał usunięty | wszystkie zadania potrzebują tych metryk jako zwykłych kolumn; trzymanie obu wersji to podwójny rozmiar |
 | **JSON parsowany przez pyarrow** (jednym wywołaniem) | ~8× szybciej niż `json.loads` w pętli Pythona |
 | **`Timestamp` → data i czas w UTC, precyzja µs** | w CSV jest 7 cyfr ułamka (100 ns); ostatnią ucinamy – przy evencie co ~0,5 s nie ma to znaczenia, a pandas najlepiej działa na µs/ns |
@@ -123,7 +124,7 @@ w `00_przygotowanie_danych.py` / `wspolne.py` i dopisujemy tutaj, a nie u siebie
 ### Kategorie (słownik)
 
 | decyzja | dlaczego |
-|---|---|
+| --- | --- |
 | **Tekst o małej liczbie wartości → `category`**: `Priority`, `User`, `SourceSystem`, `EventKind`, `Scenario`, `SystemRole`, `ClusterNode`, `Region` | słownik wartości zapisany raz, w wierszu tylko numer – np. `SourceSystem` zajmuje 1,6 MB zamiast 34,7 MB; szybsze `groupby` i filtrowanie |
 | **Bez słownika dla identyfikatorów i opisów**: `TransactionId`, `CorrelationId`, `Description`, `BusinessKey` | prawie każda wartość jest inna (np. 245 981 różnych `CorrelationId`) – słownik byłby tak duży jak dane |
 | **`Priority` uporządkowane według ważności**: `info < warn < err < crit` | to skala, nie lista – działa `df[df.Priority >= "err"]`; kolejność to definicja skali, a nie liczebność (do sortowania po liczbie logów jest `value_counts()`) |
@@ -135,7 +136,7 @@ Przy `groupby` po kolumnie `category` dodawaj `observed=True`, inaczej pojawią 
 ### Próbka
 
 | decyzja | dlaczego |
-|---|---|
+| --- | --- |
 | **~2% danych** (`--sample-pct`, domyślnie 2) | ~33 tys. wierszy – kod działa w sekundy, a wciąż widać rzadkie zdarzenia |
 | **Losowanie po `CorrelationId`, a nie po wierszach** | do próbki trafiają **całe historie** – nadaje się do RCA (5.7) i predykcji sekwencji (5.8); losowanie wierszy porwałoby historie |
 | **Deterministyczna** (pierwsze 4 znaki `CorrelationId` jako liczba) | z tych samych danych zawsze ta sama próbka; ponieważ `CorrelationId` są losowe przy generowaniu, identyczną próbkę zapewnia dopiero to, że dane są wspólne (w repo) |

@@ -9,8 +9,10 @@ KATALOG_DANYCH = Path(__file__).resolve().parent / "dane"
 
 KOLEJNOSC_PRIORITY = ["info", "warn", "err", "crit"]
 
+
 def _klucz_naturalny(tekst: str) -> list:
     return [int(c) if c.isdigit() else c.lower() for c in re.split(r"(\d+)", tekst)]
+
 
 def posortuj_kategorie(df: pd.DataFrame) -> pd.DataFrame:
     for kolumna in df.select_dtypes("category").columns:
