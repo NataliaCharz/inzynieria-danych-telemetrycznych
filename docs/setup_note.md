@@ -34,16 +34,14 @@ To polecenie:
 
 ---
 
-## 3. Przygotowanie danych (jednorazowo)
+## 3. Dane
 
-1. Wygeneruj lub umieść plik `LogGenerator_PG/logs.csv`.
-2. Przekonwertuj dane do formatu Parquet (tworzy `analiza/dane/logs.parquet` oraz `analiza/dane/logs_sample.parquet`):
+Dane są już w repo (`analiza/dane/`: `logs.parquet`, `logs_sample.parquet`, `okresy_problemow.csv`) –
+**nie generuj ich ponownie**. Generator przy każdym uruchomieniu daje inne daty i identyfikatory,
+więc wyniki przestałyby być porównywalne. Odtworzenie danych (tylko w razie potrzeby) jest opisane
+w `docs/README.md`.
 
-```bash
-uv run python analiza/00_przygotowanie_danych.py
-```
-
-Więcej informacji o strukturze zadań i wczytywaniu danych znajdziesz w `analiza/README.md`.
+Więcej informacji o strukturze zadań, wczytywaniu danych i uwagach do zadań znajdziesz w `docs/README.md`.
 
 ---
 

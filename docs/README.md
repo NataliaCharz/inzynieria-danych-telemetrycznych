@@ -12,9 +12,15 @@ Wszystko w Pythonie (pandas, pyarrow, scikit-learn, matplotlib).
    | `analiza/dane/logs.parquet` | pełne dane: 1 680 948 wierszy, ~53 MB |
    | `analiza/dane/logs_sample.parquet` | próbka ~2% **całych historii** (po `CorrelationId`), ~33 tys. wierszy |
 
+   | `analiza/dane/okresy_problemow.csv` | tabela okresów spike / awarii / trendu – prawda wzorcowa (patrz niżej) |
+
    Dane wygenerowano **raz** (10.12.2026) z `LogGenerator_PG/generator.json` (`Seed = 1001`,
    `AnomalyRate = 0.002`) i wszyscy pracujemy na tej samej wersji. Wszystkie liczby w tym README jej dotyczą.
    **Nie generujcie danych ponownie** – patrz *Dlaczego nie generujemy danych u siebie* niżej.
+
+   **Wariant grupy** (prezentacja prowadzącego, slajdy 9–10): `Seed = 1000 + numer grupy`, druga zmiana
+   zależy od reszty z dzielenia numeru grupy przez 5. `Seed = 1001` i `AnomalyRate = 0.002` to wariant
+   **naszej grupy – grupy 1** (1 : 5 = 0 reszty 1 → `"AnomalyRate": 0.002`).
 
 2. W swoim zadaniu wczytuj dane przez wspólną funkcję:
 
@@ -51,18 +57,40 @@ Gdyby trzeba było je odtworzyć (z katalogu projektu; .NET 8 lub nowszy):
 cd LogGenerator_PG
 dotnet run -c Release
 cd ..
-python analiza/00_przygotowanie_danych.py
+uv run python analiza/00_przygotowanie_danych.py
+uv run python analiza/00_okresy_problemow.py
 ```
 
 `logs.csv` (1 GB) nie trafia do gita – wystarczą pliki Parquet.
+
+## Okresy problemów – prawda wzorcowa
+
+Druga część kroku 5 z prezentacji prowadzącego (slajdy 17–18, jego `krok2.py`). **Okres** to ciąg
+kolejnych wierszy z flagą `True` (`SpikeWindow`, `FailureWindow`, `TrendWindow`). Liczy je
+`analiza/00_okresy_problemow.py`, wynik jest w `analiza/dane/okresy_problemow.csv`.
+W kodzie zadań: `okresy_problemow(df, "SpikeWindow")` z `wspolne.py`.
+
+| problem | plan w `generator.json` | okresów w danych | długość okresu | wierszy |
+| --- | --- | --- | --- | --- |
+| spike | 10 | **6** | ~2 h 50 min każdy | 6 × 17 896 |
+| awaria | 5 | **1** | 1 h 08 min (16.11, 10:35–11:43 UTC) | 7 159 |
+| trend | 5 | **1** | 11 h 24 min (14.11, 14:07 – 15.11, 01:31 UTC) | 71 583 |
+
+To jest **punkt 2 z 10 obowiązkowych w raporcie** – tabelę wklejamy i komentujemy różnicę względem
+planu („Expected to plan, nie wynik” – slajd 11). Z tabelą okresów porównujemy wyniki metod
+z zadań 5.3–5.8 (precision / recall / F1).
+
+Uwaga: jedna awaria i jeden trend to mało – w 5.4, 5.5 i 5.8 (podział na trening / test w czasie)
+trzeba to uwzględnić i opisać w raporcie.
 
 ## Struktura
 
 ```bash
 analiza/
 ├── 00_przygotowanie_danych.py   CSV → Parquet (uruchomione raz, wynik w dane/)
-├── wspolne.py                   wczytaj_dane() i inne wspólne funkcje
-├── dane/                        Parquet – w repo, wygenerowane raz
+├── 00_okresy_problemow.py      tabela okresów problemów (prawda wzorcowa)
+├── wspolne.py                   wczytaj_dane(), okresy_problemow() i inne wspólne funkcje
+├── dane/                        Parquet + okresy_problemow.csv – w repo, wygenerowane raz
 ├── 01_eksploracja/              5.1
 ├── 02_binning_entropia/         5.2
 ├── 03_spike/                    5.3
@@ -169,7 +197,15 @@ Te kolumny ustawia generator jako „prawdę”. Służą **tylko do sprawdzania
 | 999 | anomalia (biznes) | err | Error | 3 289 |
 
 Przewidując failure / anomalię z tych kolumn, model „zgaduje” odpowiedź z odpowiedzi.
-Do predykcji używajcie metryk (`LatencyMs`, `CpuUsage`, `Retries`, …), systemu, czasu itp.
+
+**`Retries` też jest przeciekiem** (prowadzący wskazuje to wprost – slajd 28). Sprawdzone:
+`Retries > 0` ma **100%** wierszy z okresu awarii (7 159 z 7 159), a poza nim **tylko anomalie**
+(1 020 wierszy, wszystkie z `IsAnomaly = 1`). Model z `Retries` ma prawie 100% – prowadzący wymaga
+pokazania wyniku **z `Retries` i bez niego**.
+
+Do predykcji używajcie pozostałych metryk (`LatencyMs`, `CpuUsage`, `LocalQps`, `MemoryUsageMb`,
+`DiskQueueLength`, `NetworkErrors`, rozmiary request / response), systemu, czasu itp. Trenujcie na
+wcześniejszej części danych, a testujcie na późniejszej – nie losowo (slajd 28).
 
 `IsAnomaly = 1` ⇔ `EventCode` ∈ {998, 999} – zgadza się co do wiersza.
 
@@ -190,6 +226,29 @@ Do predykcji używajcie metryk (`LatencyMs`, `CpuUsage`, `Retries`, …), system
   failure / spike, ale licznik failure / spike już został zwiększony. Np. `FailureEvents = 2804`,
   a wierszy z kodem 500 + 501 jest 2798 (`SpikeEvents`: 32 117 vs 32 054 wierszy z 429 + 430). Do sprawdzania używajcie kolumn z danych, nie liczników ze `stats.json`.
   Liczniki `AnomalyEvents`, `SpikeBy*Events`, `TrendEvents` zgadzają się dokładnie.
+
+### Krytyka danych – materiał do raportu
+
+Prowadzący wymaga na końcu raportu sekcji **„Krytyka danych”**: co wygląda nienaturalnie i wynika
+z działania generatora (slajd 34). Zebrane do tej pory:
+
+- **„Ten sam seed = te same dane” – nieprawda.** Prezentacja (slajdy 36 i 38) tak twierdzi, ale daty
+  i identyfikatory są inne przy każdym uruchomieniu (patrz *Dlaczego nie generujemy danych u siebie*),
+  a na Macu / Linuksie powstaje inna liczba wierszy. Sprawdzający nie odtworzy dokładnie naszych
+  okien czasowych ani próbki.
+- **Stała liczba wierszy na minutę.** Zawsze ok. 105 wierszy / min – w spike'u i poza nim (sprawdzone:
+  mediana 105 i 105). W prawdziwym systemie więcej ruchu = więcej logów. Wzrost ruchu widać tylko
+  w `LocalQps` (mediana 300 w spike'u, 30 poza nim). Metoda z polecenia 5.3 (minuty z 2,5× większą
+  liczbą wpisów) dlatego niczego nie znajdzie – slajd 24.
+- **Mniej okresów niż w planie:** 6 / 1 / 1 zamiast 10 / 5 / 5 (spike / awaria / trend).
+- **Wszystkie okresy spike mają identyczną długość** – po dokładnie 17 896 wierszy.
+- **Etykiety zdradzają odpowiedź:** `Priority`, `EventCode`, `EventKind` jednoznacznie wynikają
+  z typu problemu, a `Retries > 0` występuje tylko w awarii i anomaliach.
+- **Liczniki w `stats.json` nie zgadzają się z danymi** (anomalia nadpisuje failure / spike po
+  zwiększeniu licznika) – patrz wyżej.
+- **Eventy techniczne nie tworzą historii** – każdy ma własny, losowy `CorrelationId`.
+
+Dopisujcie tu kolejne obserwacje z zadań.
 
 ### Rozkład danych
 

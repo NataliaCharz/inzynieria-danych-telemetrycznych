@@ -372,6 +372,7 @@ analiza/dane/*
 # dane generujemy raz i wspólnie na nich pracujemy – Parquet trzymamy w repo
 !analiza/dane/logs.parquet
 !analiza/dane/logs_sample.parquet
+!analiza/dane/okresy_problemow.csv
 analiza/*/wyniki/
 __pycache__/
 .venv/
