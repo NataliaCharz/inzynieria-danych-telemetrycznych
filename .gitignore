@@ -373,6 +373,5 @@ analiza/dane/*
 !analiza/dane/logs.parquet
 !analiza/dane/logs_sample.parquet
 !analiza/dane/okresy_problemow.csv
-analiza/*/wyniki/
 __pycache__/
 .venv/
