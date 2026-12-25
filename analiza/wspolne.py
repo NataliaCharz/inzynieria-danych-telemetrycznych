@@ -70,6 +70,22 @@ def dziesietna(x: float | np.floating, cyfry: int = 1) -> str:
     return f"{x:,.{cyfry}f}".replace(",", " ").replace(".", ",")
 
 
+def ocena(alarm: pd.Series, prawda: pd.Series) -> dict[str, float]:
+    """TP, FP, FN, precision, recall i F1 (slajd 31).
+
+    alarm – wynik metody (bez klucza), prawda – klucz odpowiedzi; obie serie True/False
+    dla tych samych jednostek (wierszy, minut, ...).
+    """
+    alarm, prawda = alarm.astype(bool), prawda.astype(bool)
+    tp = int((alarm & prawda).sum())
+    fp = int((alarm & ~prawda).sum())
+    fn = int((~alarm & prawda).sum())
+    precision = tp / (tp + fp) if tp + fp else float("nan")
+    recall = tp / (tp + fn) if tp + fn else float("nan")
+    f1 = 2 * precision * recall / (precision + recall) if tp else float("nan")
+    return {"TP": tp, "FP": fp, "FN": fn, "precision": precision, "recall": recall, "F1": f1}
+
+
 def wypisz(tytul: str, tabela: pd.DataFrame) -> None:
     """Wypisuje tabelę w terminalu – z tego przepisujemy liczby do wnioski.md."""
     print(f"\n=== {tytul} ===")

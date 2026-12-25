@@ -89,7 +89,7 @@ trzeba to uwzględnić i opisać w raporcie.
 analiza/
 ├── 00_przygotowanie_danych.py   CSV → Parquet (uruchomione raz, wynik w dane/)
 ├── 00_okresy_problemow.py      tabela okresów problemów (prawda wzorcowa)
-├── wspolne.py                   wczytaj_dane(), okresy_problemow(), wypisz(), styl wykresów
+├── wspolne.py                   wczytaj_dane(), okresy_problemow(), ocena(), wypisz(), styl wykresów
 ├── dane/                        Parquet + okresy_problemow.csv – w repo, wygenerowane raz
 ├── 01_eksploracja/              5.1
 ├── 02_binning_entropia/         5.2
@@ -128,7 +128,8 @@ zmienisz kod zadania, sprawdź, czy liczby w `wnioski.md` dalej się zgadzają. 
                       └──► 5.10 na końcu
 ```
 
-- Precision / recall / F1 liczą bloki B, C i D – używajcie jednej wspólnej funkcji w `wspolne.py`.
+- Precision / recall / F1 liczą bloki B, C i D – zawsze funkcją `ocena(alarm, prawda)` z `wspolne.py`
+  (zwraca TP, FP, FN, precision, recall, F1 – slajd 31). Klucz odpowiedzi tylko jako `prawda`.
 - Nowe spostrzeżenia o danych dopisujcie do sekcji **Uwagi** poniżej.
 
 ## Decyzje podjęte przy przygotowaniu danych
