@@ -89,7 +89,7 @@ trzeba to uwzględnić i opisać w raporcie.
 analiza/
 ├── 00_przygotowanie_danych.py   CSV → Parquet (uruchomione raz, wynik w dane/)
 ├── 00_okresy_problemow.py      tabela okresów problemów (prawda wzorcowa)
-├── wspolne.py                   wczytaj_dane(), okresy_problemow() i inne wspólne funkcje
+├── wspolne.py                   wczytaj_dane(), okresy_problemow(), ocena(), wypisz(), styl wykresów
 ├── dane/                        Parquet + okresy_problemow.csv – w repo, wygenerowane raz
 ├── 01_eksploracja/              5.1
 ├── 02_binning_entropia/         5.2
@@ -103,7 +103,18 @@ analiza/
 └── 10_raport/                   5.10 – na końcu, z wyników pozostałych
 ```
 
-Wykresy i pliki wynikowe zapisuj w `<folder_zadania>/wyniki/` – ten folder jest w `.gitignore`.
+Każde zadanie ma ten sam układ:
+
+| plik | kto go tworzy | co zawiera |
+| --- | --- | --- |
+| `src/main.py` | kod | **tylko obliczenia**: wypisuje tabele w terminalu (`wypisz()`) i zapisuje wykresy |
+| `wyniki/*.png` | generuje `main.py` | wykresy |
+| `wnioski.md` | piszemy ręcznie | tabele przepisane z terminala, opis metody i wnioski (slajd 34: sytuacja → co to znaczy → wniosek) |
+
+Liczby w `wnioski.md` przepisujemy z wyniku `make run <zadanie>` – każda liczba w raporcie musi
+pochodzić z kodu (slajd 34). Dane są stałe (wygenerowane raz), więc wnioski piszemy raz; jeśli
+zmienisz kod zadania, sprawdź, czy liczby w `wnioski.md` dalej się zgadzają. Folder `wyniki/`
+(wykresy) trafia do repo, bo korzysta z niego raport końcowy.
 
 ### Podział i zależności
 
@@ -117,7 +128,8 @@ Wykresy i pliki wynikowe zapisuj w `<folder_zadania>/wyniki/` – ten folder jes
                       └──► 5.10 na końcu
 ```
 
-- Precision / recall / F1 liczą bloki B, C i D – używajcie jednej wspólnej funkcji w `wspolne.py`.
+- Precision / recall / F1 liczą bloki B, C i D – zawsze funkcją `ocena(alarm, prawda)` z `wspolne.py`
+  (zwraca TP, FP, FN, precision, recall, F1 – slajd 31). Klucz odpowiedzi tylko jako `prawda`.
 - Nowe spostrzeżenia o danych dopisujcie do sekcji **Uwagi** poniżej.
 
 ## Decyzje podjęte przy przygotowaniu danych
@@ -252,6 +264,13 @@ z działania generatora (slajd 34). Zebrane do tej pory:
 - **`TransactionId` i `CorrelationId` niosą tę samą informację** – relacja 1:1 (po 245 981 unikalnych,
   każda korelacja ma dokładnie jedną transakcję). Opis kolumn sugeruje, że korelacja łączy kilka
   transakcji – w tych danych tak nie jest (zadanie 5.1, slajd 20).
+- **Spike w `LocalQps` to ten sam rozkład przesunięty ~10×** (mediana 299,4 zamiast 30 QPS, entropia
+  1,94 vs 1,97 bit), a w awarii i trendzie `LocalQps` ma rozkład identyczny jak w normalnej pracy
+  (te same percentyle). W prawdziwym systemie awaria zmienia też ruch (ponowienia, odrzucenia)
+  – zadanie 5.2.
+- **Czas operacji w różnych okresach się nie nakłada:** w okresie normalnym p99 `LatencyMs` to 69 ms,
+  a spike (p50 329 ms) i awaria (p50 1 294 ms) w ogóle nie trafiają do binów normalnej pracy –
+  prawdziwe systemy tak ostrych granic nie mają (zadanie 5.2).
 
 Dopisujcie tu kolejne obserwacje z zadań.
 

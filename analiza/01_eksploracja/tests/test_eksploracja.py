@@ -61,11 +61,7 @@ def test_braki_tylko_w_wierszach_technicznych() -> None:
     assert braki.loc[0, "biznesowy"] == 0
 
 
-def test_tabela_markdown_odstep_tysiecy() -> None:
-    tabela = eksploracja.tabela_markdown(pd.DataFrame({"a": [1234567], "b": ["x"]}))
-    assert tabela.splitlines()[2] == "| 1 234 567 | x |"
-
-
-def test_tabela_markdown_przecinek_dziesietny() -> None:
-    tabela = eksploracja.tabela_markdown(pd.DataFrame({"a": [1644.4, 97.73, 85.0]}))
-    assert [w.strip("| ") for w in tabela.splitlines()[2:]] == ["1 644,4", "97,73", "85"]
+def test_statystyki_maja_jednostki() -> None:
+    df = pd.DataFrame({"LatencyMs": [50, 60, 70], "CpuUsage": [10.0, 20.0, 90.0]})
+    wynik = eksploracja.statystyki_metryk(df, ["LatencyMs", "CpuUsage"])
+    assert list(wynik["jednostka"]) == ["ms", "%"]
