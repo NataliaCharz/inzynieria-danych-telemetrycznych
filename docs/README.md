@@ -103,7 +103,9 @@ analiza/
 └── 10_raport/                   5.10 – na końcu, z wyników pozostałych
 ```
 
-Wykresy i pliki wynikowe zapisuj w `<folder_zadania>/wyniki/` – ten folder jest w `.gitignore`.
+Wykresy i pliki wynikowe zapisuj w `<folder_zadania>/wyniki/` – ten folder trafia do repo, bo z wykresów
+i wniosków korzysta raport końcowy. Każdy wykres w raporcie zadania ma pod sobą jedno zdanie
+**Wniosek:** z liczbami policzonymi w kodzie (slajd 34).
 
 ### Podział i zależności
 

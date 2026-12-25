@@ -69,3 +69,29 @@ def test_tabela_markdown_odstep_tysiecy() -> None:
 def test_tabela_markdown_przecinek_dziesietny() -> None:
     tabela = eksploracja.tabela_markdown(pd.DataFrame({"a": [1644.4, 97.73, 85.0]}))
     assert [w.strip("| ") for w in tabela.splitlines()[2:]] == ["1 644,4", "97,73", "85"]
+
+
+def test_statystyki_maja_jednostki() -> None:
+    df = pd.DataFrame({"LatencyMs": [50, 60, 70], "CpuUsage": [10.0, 20.0, 90.0]})
+    wynik = eksploracja.statystyki_metryk(df, ["LatencyMs", "CpuUsage"])
+    assert list(wynik["jednostka"]) == ["ms", "%"]
+
+
+def test_wniosek_rozkladu_niezbalansowany() -> None:
+    tabela = pd.DataFrame({"Priority": ["info", "err"], "wierszy": [98, 2], "procent": [98.0, 2.0]})
+    wniosek = eksploracja.wniosek_rozkladu(tabela, "Priority")
+    assert "dominuje `info` (98,00%" in wniosek
+    assert "niezbalansowany" in wniosek
+
+
+def test_wniosek_rozkladu_rowny_bez_technicznych() -> None:
+    tabela = pd.DataFrame(
+        {
+            "Scenario": ["UserLogin", "PasswordReset", "TechnicalBackground"],
+            "wierszy": [49, 48, 3],
+            "procent": [49.0, 48.0, 3.0],
+        }
+    )
+    wniosek = eksploracja.wniosek_rozkladu(tabela, "Scenario")
+    assert "od 48,00% do 49,00%" in wniosek
+    assert "bez wierszy technicznych" in wniosek

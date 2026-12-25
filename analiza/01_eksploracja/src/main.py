@@ -92,13 +92,93 @@ def braki_wg_rodzaju(df: pd.DataFrame) -> pd.DataFrame:
     return tabela.reset_index()
 
 
+def jednostka(kolumna: str) -> str:
+    return METRYKI[kolumna].split("[")[1].rstrip("]")
+
+
 def statystyki_metryk(df: pd.DataFrame, kolumny: list[str]) -> pd.DataFrame:
     opis = df[kolumny].astype(float).describe(percentiles=[0.5, 0.95, 0.99]).T
     opis = opis.rename(columns={"mean": "średnia", "std": "odch. std", "50%": "p50"})
     opis = opis.rename(columns={"95%": "p95", "99%": "p99"})
     opis = opis[["średnia", "odch. std", "min", "p50", "p95", "p99", "max"]].round(1)
+    opis.insert(0, "jednostka", [jednostka(k) for k in opis.index])
     opis.index.name = "metryka"
     return opis.reset_index()
+
+
+def _procent(maska: pd.Series) -> str:
+    return _dziesietna(float(maska.mean()) * 100) + "%"
+
+
+def _dziesietna(x: float | np.floating, cyfry: int = 1) -> str:
+    return f"{x:,.{cyfry}f}".replace(",", " ").replace(".", ",")
+
+
+def wniosek_rozkladu(tabela: pd.DataFrame, kolumna: str) -> str:
+    """Jedno zdanie o rozkładzie kolumny kategorycznej (tabela posortowana malejąco)."""
+    najczestsza = tabela.iloc[0]
+    if najczestsza["procent"] > 50:
+        reszta = 100 - najczestsza["procent"]
+        return (
+            f"{kolumna}: dominuje `{najczestsza[kolumna]}` "
+            f"({_dziesietna(najczestsza['procent'], 2)}% wierszy), wszystkie pozostałe wartości "
+            f"to razem {_dziesietna(reszta, 2)}%. Rozkład jest mocno niezbalansowany – "
+            "nieprawidłowe zdarzenia to ułamek danych, więc przy ocenie metod sama accuracy "
+            "nic nie powie (potrzebne precision / recall)."
+        )
+    bez_technicznych = tabela[tabela[kolumna] != SCENARIUSZ_TECHNICZNY]
+    dopisek = (
+        f" (bez wierszy technicznych `{SCENARIUSZ_TECHNICZNY}`)"
+        if len(bez_technicznych) < len(tabela)
+        else ""
+    )
+    return (
+        f"{kolumna}: wartości występują prawie równie często{dopisek} – od "
+        f"{_dziesietna(bez_technicznych['procent'].min(), 2)}% do "
+        f"{_dziesietna(bez_technicznych['procent'].max(), 2)}% wierszy. Generator losuje je "
+        "równomiernie, więc sama liczność tej kolumny nie wskazuje problemu."
+    )
+
+
+def wnioski_histogramow(df: pd.DataFrame) -> dict[str, str]:
+    """Jedno zdanie o każdym histogramie (slajd 34) – liczby liczone z danych."""
+    lat = df["LatencyMs"].astype(float)
+    cpu = df["CpuUsage"].astype(float)
+    qps = df["LocalQps"].astype(float)
+    mem = df["MemoryUsageMb"].astype(float)
+    dysk = df["DiskQueueLength"].astype(float)
+    return {
+        "LatencyMs": (
+            f"{_procent(lat.between(40, 70))} operacji trwa 40–70 ms (normalna praca), ale "
+            f"{_procent(lat >= 1000)} trwa co najmniej 1 s, a najdłuższa {_liczba(lat.max())} ms. "
+            f"Średnia ({_dziesietna(lat.mean())} ms) jest wyższa od mediany "
+            f"({_dziesietna(lat.median())} ms), bo ciągną ją nieliczne bardzo długie operacje – "
+            "dlatego czas opisujemy percentylami, a oś X jest logarytmiczna "
+            "(na zwykłej długie operacje byłyby niewidoczne)."
+        ),
+        "CpuUsage": (
+            f"{_procent(cpu.between(10, 60, inclusive='left'))} wierszy ma procesor zajęty "
+            f"w 10–60%, a {_procent(cpu >= 80)} w 80–100% – to osobna grupa z prawie pustą "
+            "przerwą pomiędzy, pasująca do opisu przeciążenia (spike: procesor 80–100%)."
+        ),
+        "MemoryUsageMb": (
+            f"Pamięć rozkłada się prawie równomiernie od ok. {_liczba(mem.quantile(0.01))} "
+            f"do ok. {_liczba(mem.quantile(0.99))} MB (1. i 99. percentyl), powyżej 3 000 MB "
+            f"jest tylko {_procent(mem > 3000)} wierszy. Nie widać osobnej grupy – sama pamięć "
+            "raczej nie wskaże problemów."
+        ),
+        "LocalQps": (
+            f"{_procent(qps < 100)} wierszy ma poniżej 100 QPS (mediana "
+            f"{_dziesietna(qps.median())} QPS), a {_procent(qps >= 100)} co najmniej 100 QPS – "
+            "kilka razy większy ruch, wyraźnie oddzielona grupa. To w LocalQps, a nie w liczbie "
+            "wierszy, widać wzrost ruchu (zadanie 5.3)."
+        ),
+        "DiskQueueLength": (
+            f"Połowa wierszy ma kolejkę dysku do {_liczba(dysk.median())} żądań, 99% do "
+            f"{_liczba(dysk.quantile(0.99))}, a maksimum to {_liczba(dysk.max())} – długi ogon "
+            "w prawo, dlatego oś Y jest logarytmiczna."
+        ),
+    }
 
 
 def tabela_markdown(df: pd.DataFrame) -> str:
@@ -116,7 +196,7 @@ def tabela_markdown(df: pd.DataFrame) -> str:
     return "\n".join([naglowek, linia, *wiersze])
 
 
-def _liczba(x: float) -> str:
+def _liczba(x: float | np.floating) -> str:
     return f"{x:,.0f}".replace(",", " ")
 
 
@@ -209,12 +289,20 @@ def main() -> None:
         histogram(df[kolumna], tytul, opis, plik, log_x=log_x, log_y=log_y)
 
     poczatek, koniec = df["Timestamp"].min(), df["Timestamp"].max()
-    techniczne = int((rodzaj_wiersza(df) == "techniczny").sum())
+    rodzaj = rodzaj_wiersza(df)
+    techniczne = int((rodzaj == "techniczny").sum())
+    lat_ms = df["LatencyMs"].astype(float)
+    wnioski = wnioski_histogramow(df)
     czesci = [
         "# Zadanie 5.1 – poznaj dane",
         f"Źródło: {zrodlo}. Okres: {poczatek:%Y-%m-%d %H:%M} – {koniec:%Y-%m-%d %H:%M} UTC.",
         "## Podstawowe liczby",
         tabela_markdown(podstawowe_liczby(df)),
+        (
+            f"**Wniosek:** {_procent(rodzaj == 'biznesowy')} wierszy to kroki operacji "
+            f"użytkowników, a {_procent(rodzaj == 'techniczny')} to pomiary techniczne – w analizach "
+            "po transakcjach (5.7, 5.8) wiersze techniczne trzeba odfiltrować."
+        ),
         "## TransactionId a CorrelationId",
         (
             f"Unikalnych TransactionId: {_liczba(ids['transakcje'])}, "
@@ -238,18 +326,25 @@ def main() -> None:
         "## Statystyki metryk",
         "Percentyle: p50 = mediana, p99 = wartość, poniżej której jest 99% wierszy.",
         tabela_markdown(statystyki),
+        (
+            f"**Wniosek:** średni czas operacji ({_dziesietna(lat_ms.mean())} ms) jest wyższy "
+            f"od mediany ({_dziesietna(lat_ms.median())} ms), a p99 wynosi {_liczba(lat_ms.quantile(0.99))} ms – "
+            "średnia nie opisuje typowej operacji, dlatego podajemy p50, p95 i p99."
+        ),
     ]
     for kolumna, tabela in rozklady.items():
         czesci += [
             f"## Rozkład: {kolumna}",
             tabela_markdown(tabela),
             f"![{kolumna}](rozklad_{kolumna}.png)",
+            f"**Wniosek:** {wniosek_rozkladu(tabela, kolumna)}",
         ]
     czesci.append("## Histogramy")
-    czesci += [f"![{kolumna}](hist_{kolumna}.png)" for kolumna in METRYKI]
+    for kolumna in METRYKI:
+        czesci += [f"![{kolumna}](hist_{kolumna}.png)", f"**Wniosek:** {wnioski[kolumna]}"]
 
     plik_raportu = KATALOG_WYNIKOW / "raport_5_1.md"
-    plik_raportu.write_text("\n\n".join(czesci) + "\n", encoding="utf-8")
+    plik_raportu.write_text("\n\n".join(czesci) + "\n", encoding="utf-8", newline="\n")
     print(f"Zapisano raport i wykresy w {KATALOG_WYNIKOW}")
 
 
