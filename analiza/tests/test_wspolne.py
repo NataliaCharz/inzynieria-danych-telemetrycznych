@@ -60,3 +60,16 @@ def test_wczytaj_dane_brak_pliku(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 
     with pytest.raises(FileNotFoundError, match="Brak pliku"):
         wspolne.wczytaj_dane()
+
+
+def test_wypisz(capsys: pytest.CaptureFixture[str]) -> None:
+    wspolne.wypisz("Tytuł", pd.DataFrame({"a": [1], "b": ["x"]}))
+    wynik = capsys.readouterr().out.splitlines()
+    assert wynik[1] == "=== Tytuł ==="
+    assert wynik[3].split() == ["1", "x"]
+
+
+def test_liczba_i_dziesietna() -> None:
+    assert wspolne.liczba(1234567.4) == "1 234 567"
+    assert wspolne.dziesietna(1644.42) == "1 644,4"
+    assert wspolne.dziesietna(0.5, 2) == "0,50"

@@ -24,7 +24,15 @@ ANALIZA = Path(__file__).resolve().parents[2]
 if str(ANALIZA) not in sys.path:
     sys.path.insert(0, str(ANALIZA))
 
-from wspolne import wczytaj_dane  # noqa: E402
+from wspolne import (  # noqa: E402
+    KOLOR,
+    SIATKA,
+    TEKST,
+    liczba,
+    opisz_osie,
+    wczytaj_dane,
+    wypisz,
+)
 
 KATALOG_WYNIKOW = Path(__file__).resolve().parents[1] / "wyniki"
 
@@ -37,12 +45,6 @@ METRYKI = {
     "DiskQueueLength": "długość kolejki dysku [liczba żądań]",
 }
 SCENARIUSZ_TECHNICZNY = "TechnicalBackground"
-
-
-KOLOR = "#257de0"
-TEKST = "#191919"
-TEKST_DRUGI = "#666666"
-SIATKA = "#e5e5e5"
 
 
 def rodzaj_wiersza(df: pd.DataFrame) -> pd.Series:
@@ -92,48 +94,22 @@ def braki_wg_rodzaju(df: pd.DataFrame) -> pd.DataFrame:
     return tabela.reset_index()
 
 
+def jednostka(kolumna: str) -> str:
+    return METRYKI[kolumna].split("[")[1].rstrip("]")
+
+
 def statystyki_metryk(df: pd.DataFrame, kolumny: list[str]) -> pd.DataFrame:
     opis = df[kolumny].astype(float).describe(percentiles=[0.5, 0.95, 0.99]).T
     opis = opis.rename(columns={"mean": "średnia", "std": "odch. std", "50%": "p50"})
     opis = opis.rename(columns={"95%": "p95", "99%": "p99"})
     opis = opis[["średnia", "odch. std", "min", "p50", "p95", "p99", "max"]].round(1)
+    opis.insert(0, "jednostka", [jednostka(k) for k in opis.index])
     opis.index.name = "metryka"
     return opis.reset_index()
 
 
-def tabela_markdown(df: pd.DataFrame) -> str:
-    def komorka(wartosc: object) -> str:
-        if isinstance(wartosc, (int, np.integer)) and not isinstance(wartosc, bool):
-            return f"{wartosc:,}".replace(",", " ")
-        if isinstance(wartosc, (float, np.floating)):
-            tekst = f"{wartosc:,.2f}".rstrip("0").rstrip(".")
-            return tekst.replace(",", " ").replace(".", ",")
-        return str(wartosc)
-
-    naglowek = "| " + " | ".join(map(str, df.columns)) + " |"
-    linia = "| " + " | ".join("---" for _ in df.columns) + " |"
-    wiersze = ["| " + " | ".join(komorka(w) for w in rzad) + " |" for rzad in df.itertuples(False)]
-    return "\n".join([naglowek, linia, *wiersze])
-
-
-def _liczba(x: float) -> str:
-    return f"{x:,.0f}".replace(",", " ")
-
-
 def _tysiace(x: float, _: int) -> str:
-    return _liczba(x)
-
-
-def _osie(ax: plt.Axes, tytul: str, os_x: str, os_y: str) -> None:
-    ax.set_title(tytul, loc="left", color=TEKST, fontsize=11)
-    ax.set_xlabel(os_x, color=TEKST_DRUGI)
-    ax.set_ylabel(os_y, color=TEKST_DRUGI)
-    ax.tick_params(colors=TEKST_DRUGI)
-    for strona in ("top", "right"):
-        ax.spines[strona].set_visible(False)
-    for strona in ("left", "bottom"):
-        ax.spines[strona].set_color(SIATKA)
-    ax.set_axisbelow(True)
+    return liczba(x)
 
 
 def histogram(
@@ -156,7 +132,7 @@ def histogram(
         tytul += f" (oś {'X' if log_x else 'Y'} logarytmiczna)"
     ax.yaxis.set_major_formatter(FuncFormatter(_tysiace))
     ax.grid(axis="y", color=SIATKA, linewidth=1)
-    _osie(ax, tytul, os_x, "liczba wierszy")
+    opisz_osie(ax, tytul, os_x, "liczba wierszy")
     fig.tight_layout()
     fig.savefig(plik, dpi=150)
     plt.close(fig)
@@ -176,7 +152,7 @@ def wykres_rozkladu(tabela: pd.DataFrame, kolumna: str, plik: Path, log_x: bool)
         ax.xaxis.set_major_formatter(FuncFormatter(_tysiace))
     ax.set_xlim(right=ax.get_xlim()[1] * (3 if log_x else 1.15))  # miejsce na etykiety
     ax.grid(axis="x", color=SIATKA, linewidth=1)
-    _osie(ax, tytul, "liczba wierszy", "")
+    opisz_osie(ax, tytul, "liczba wierszy", "")
     fig.tight_layout()
     fig.savefig(plik, dpi=150)
     plt.close(fig)
@@ -209,48 +185,32 @@ def main() -> None:
         histogram(df[kolumna], tytul, opis, plik, log_x=log_x, log_y=log_y)
 
     poczatek, koniec = df["Timestamp"].min(), df["Timestamp"].max()
-    techniczne = int((rodzaj_wiersza(df) == "techniczny").sum())
-    czesci = [
-        "# Zadanie 5.1 – poznaj dane",
-        f"Źródło: {zrodlo}. Okres: {poczatek:%Y-%m-%d %H:%M} – {koniec:%Y-%m-%d %H:%M} UTC.",
-        "## Podstawowe liczby",
-        tabela_markdown(podstawowe_liczby(df)),
-        "## TransactionId a CorrelationId",
-        (
-            f"Unikalnych TransactionId: {_liczba(ids['transakcje'])}, "
-            f"CorrelationId: {_liczba(ids['korelacje'])}. "
-            f"Maksymalnie {ids['max_transakcji_na_korelacje']} transakcja na korelację i "
-            f"{ids['max_korelacji_na_transakcje']} korelacja na transakcję – "
-            + (
-                "relacja 1:1: w tych danych oba identyfikatory niosą tę samą informację "
-                "(jedna historia = jedna transakcja)."
-                if ids["jeden_do_jednego"]
-                else "identyfikatory się różnią: jedna historia obejmuje kilka transakcji."
-            )
-        ),
-        "## Dwa rodzaje wierszy i puste pola",
-        (
-            f"Wiersze techniczne (`Scenario = {SCENARIUSZ_TECHNICZNY}`, `User = system`) to "
-            f"{_liczba(techniczne)} pomiarów systemów (heartbeat), a nie kroki operacji użytkownika – "
-            "dlatego nie mają kroku scenariusza ani opisu infrastruktury. Puste pola:"
-        ),
-        tabela_markdown(braki),
-        "## Statystyki metryk",
-        "Percentyle: p50 = mediana, p99 = wartość, poniżej której jest 99% wierszy.",
-        tabela_markdown(statystyki),
-    ]
+    tabela_id = pd.DataFrame(
+        {
+            "miara": [
+                "unikalne TransactionId",
+                "unikalne CorrelationId",
+                "najwięcej transakcji w jednej korelacji",
+                "najwięcej korelacji w jednej transakcji",
+                "relacja 1:1",
+            ],
+            "wartość": [
+                ids["transakcje"],
+                ids["korelacje"],
+                ids["max_transakcji_na_korelacje"],
+                ids["max_korelacji_na_transakcje"],
+                "tak" if ids["jeden_do_jednego"] else "nie",
+            ],
+        }
+    )
+    print(f"Źródło: {zrodlo}. Okres: {poczatek:%Y-%m-%d %H:%M} – {koniec:%Y-%m-%d %H:%M} UTC.")
+    wypisz("Podstawowe liczby", podstawowe_liczby(df))
+    wypisz("TransactionId a CorrelationId", tabela_id)
+    wypisz("Puste pola według rodzaju wiersza", braki)
+    wypisz("Statystyki metryk", statystyki)
     for kolumna, tabela in rozklady.items():
-        czesci += [
-            f"## Rozkład: {kolumna}",
-            tabela_markdown(tabela),
-            f"![{kolumna}](rozklad_{kolumna}.png)",
-        ]
-    czesci.append("## Histogramy")
-    czesci += [f"![{kolumna}](hist_{kolumna}.png)" for kolumna in METRYKI]
-
-    plik_raportu = KATALOG_WYNIKOW / "raport_5_1.md"
-    plik_raportu.write_text("\n\n".join(czesci) + "\n", encoding="utf-8")
-    print(f"Zapisano raport i wykresy w {KATALOG_WYNIKOW}")
+        wypisz(f"Rozkład: {kolumna}", tabela)
+    print(f"\nZapisano wykresy w {KATALOG_WYNIKOW}")
 
 
 if __name__ == "__main__":
